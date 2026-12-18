@@ -1,1 +1,230 @@
+# ============================================================
+# 🔊 PACKAGE: Office Speaker
+# REVISION: R04 — 18 December 2026
+# Filename: /config/packages/office_speaker.yaml
+# ============================================================
+# 🧭 PURPOSE
+#   Traditional hourly and half-hourly clock chimes and manual
+#   audio testing through Office AUX-2. Future doorbell support.
+# 🔗 REQUIRED ENTITIES / INFRASTRUCTURE
+#   media_player.office_aux_2; Music Assistant; Sendspin AUX-2;
+#   powered Creative Pebble V3 speakers and 3.5 mm audio cable.
+# 🎛️ PROVIDED HELPERS
+#   input_boolean.office_speaker_enabled
+#   input_boolean.office_speaker_clock_enabled
+#   input_datetime.office_speaker_start
+#   input_datetime.office_speaker_stop
+#   input_number.office_speaker_volume
+# 🤖 PROVIDED AUTOMATIONS / SCRIPT
+#   automation.office_speaker_clock_schedule
+#   automation.office_speaker_stop_playback
+#   script.office_speaker_test
+#   Verify automation entity IDs after installation.
+# 🕒 OPERATING POLICY
+#   Master OFF blocks automated audio and manual test playback.
+#   Switching OFF cancels pending actions and requests media stop.
+#   Switching ON does not resume audio or replay missed chimes.
+#   Direct Music Assistant playback is not locked out by this package.
+#   Shared operating window is inclusive to the minute; overnight
+#   windows supported. Audio started within the window may finish.
+#   Hourly: 1–12 strikes. Half-hourly: one strike.
+#   Manual test bypasses schedule and clock enable, not master OFF.
+#   Playback may interrupt existing audio; no automatic resume.
+#   Unavailable player: skip playback; no retries.
+# 🔊 SHARED VOLUME
+#   Clock and manual test use one percentage helper; future doorbell
+#   will use the same helper. Volume is applied before playback.
+# 📁 REQUIRED MEDIA
+#   /media/clock_chimes/clock_01.wav through clock_12.wav
+#   /media/clock_chimes/original/clock_03_preview.wav
+#   Source: Jay_You, Antique Clock 1x Gong, Freesound ID 384089.
+#   Verify source licensing before public redistribution.
+# 📦 INSTALLATION
+#   Enable Home Assistant packages if not already configured.
+#   Copy this file to /config/packages/office_speaker.yaml.
+#   Replace media_player.office_aux_2 throughout if necessary.
+#   Prepare recordings as described in audio/README.md.
+#   Check configuration, restart HA, and verify entity IDs.
+#   If automation IDs differ, update the stop automation target.
+#   Set start 10:00, stop 20:00, volume 30%, clock enabled ON,
+#   master enabled ON last. Helpers restore settings after restart.
+#   Expected: 21 daily events, final eight strikes at 20:00.
+# 🧪 VALIDATION STATUS — 18 Dec 2026
+#   Verified: registration, manual audio, master OFF blocking,
+#   immediate stop, no resume, scheduled half-hour playback.
+#   Pending: hourly strike count, operating boundaries, persistence.
+#   Inspect automation traces and Music Assistant status on failure.
+# 🔄 ROLLBACK
+#   Switch master OFF, remove package and any associated dashboard
+#   controls, validate configuration and restart HA.
+# 🚪 FUTURE DEVELOPMENT
+#   Doorbell deferred to R05; shared volume and operating hours.
+#   Preserve existing doorbell notification automation.
+# 📝 REVISION HISTORY
+#   R01 — 18 Dec 2026: Initial clock scheduling and controls.
+#   R02 — 18 Dec 2026: Master enable, shared hours, immediate stop.
+#   R03 — 18 Dec 2026: Manual test and cancellation on master OFF.
+#   R04 — 18 Dec 2026: Room-first IDs and shared speaker volume.
+# ============================================================
+
+input_boolean:
+  office_speaker_enabled:
+    name: Office Speaker Enabled
+    icon: mdi:speaker
+  office_speaker_clock_enabled:
+    name: Office Speaker Clock Enabled
+    icon: mdi:clock-check-outline
+
+input_datetime:
+  office_speaker_start:
+    name: Office Speaker Start
+    has_date: false
+    has_time: true
+    icon: mdi:clock-start
+  office_speaker_stop:
+    name: Office Speaker Stop
+    has_date: false
+    has_time: true
+    icon: mdi:clock-end
+
+input_number:
+  office_speaker_volume:
+    name: Office Speaker Volume
+    min: 0
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+    mode: slider
+    icon: mdi:volume-high
+
+automation:
+  # 🕰️ Scheduled clock playback.
+  - id: "a8f3c2e1-7d94-4b65-9e20-6c1f8a3d52b7"
+    alias: Office Speaker Clock Schedule
+    description: Play hourly and half-hourly chimes within shared operating hours.
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/30"
+        seconds: "0"
+    variables:
+      chime_time: >
+        {{ as_local(trigger.now)
+           if trigger is defined and trigger.now is defined
+           else now() }}
+    conditions:
+      - condition: state
+        entity_id: input_boolean.office_speaker_enabled
+        state: "on"
+      - condition: state
+        entity_id: input_boolean.office_speaker_clock_enabled
+        state: "on"
+      - condition: template
+        value_template: >
+          {{ has_value('media_player.office_aux_2')
+             and has_value('input_number.office_speaker_volume') }}
+      # 🕒 Inclusive operating window, including overnight schedules.
+      - condition: template
+        value_template: >
+          {% set current = as_datetime(chime_time).strftime('%H:%M') %}
+          {% set start = states('input_datetime.office_speaker_start') %}
+          {% set stop = states('input_datetime.office_speaker_stop') %}
+          {% if not has_value('input_datetime.office_speaker_start')
+                or not has_value('input_datetime.office_speaker_stop') %}
+            false
+          {% elif start[:5] <= stop[:5] %}
+            {{ start[:5] <= current <= stop[:5] }}
+          {% else %}
+            {{ current >= start[:5] or current <= stop[:5] }}
+          {% endif %}
+    actions:
+      # 🕰️ Convert scheduled hour to strike count.
+      - variables:
+          strike_count: >
+            {% set scheduled = as_datetime(chime_time) %}
+            {{ 1 if scheduled.minute == 30 else (scheduled.hour % 12 or 12) }}
+      - action: media_player.volume_set
+        target:
+          entity_id: media_player.office_aux_2
+        data:
+          volume_level: >
+            {{ states('input_number.office_speaker_volume') | float(0) / 100 }}
+      # 🔇 Recheck enable controls before issuing playback.
+      - condition: state
+        entity_id: input_boolean.office_speaker_enabled
+        state: "on"
+      - condition: state
+        entity_id: input_boolean.office_speaker_clock_enabled
+        state: "on"
+      - action: media_player.play_media
+        target:
+          entity_id: media_player.office_aux_2
+        data:
+          media_content_id: >
+            {{ 'media-source://media_source/local/clock_chimes/clock_%02d.wav'
+               | format(strike_count | int) }}
+          media_content_type: audio/wav
+
+  # 🔇 Master OFF: cancel pending actions and stop playback.
+  - id: "d4b7e9c2-1a83-4f56-b920-8e3c6d1a75f4"
+    alias: Office Speaker Stop Playback
+    description: Cancel pending clock and test actions and stop current audio.
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.office_speaker_enabled
+        from: "on"
+        to: "off"
+    actions:
+      - action: script.turn_off
+        target:
+          entity_id: script.office_speaker_test
+      - action: automation.turn_off
+        target:
+          entity_id: automation.office_speaker_clock_schedule
+        data:
+          stop_actions: true
+      - action: automation.turn_on
+        target:
+          entity_id: automation.office_speaker_clock_schedule
+      - condition: template
+        value_template: "{{ has_value('media_player.office_aux_2') }}"
+      - action: media_player.media_stop
+        target:
+          entity_id: media_player.office_aux_2
+
+script:
+  # 🧪 Manual test: known working three-strike recording.
+  office_speaker_test:
+    alias: Office Speaker Test
+    description: Test Office AUX-2 playback at the shared speaker volume.
+    icon: mdi:speaker-play
+    mode: single
+    sequence:
+      - condition: state
+        entity_id: input_boolean.office_speaker_enabled
+        state: "on"
+      - condition: template
+        value_template: >
+          {{ has_value('media_player.office_aux_2')
+             and has_value('input_number.office_speaker_volume') }}
+      - action: media_player.volume_set
+        target:
+          entity_id: media_player.office_aux_2
+        data:
+          volume_level: >
+            {{ states('input_number.office_speaker_volume') | float(0) / 100 }}
+      - condition: state
+        entity_id: input_boolean.office_speaker_enabled
+        state: "on"
+      - action: media_player.play_media
+        target:
+          entity_id: media_player.office_aux_2
+        data:
+          media_content_id: "media-source://media_source/local/clock_chimes/original/clock_03_preview.wav"
+          media_content_type: audio/wav
+
+# ============================================================
+# END OF PACKAGE
+# ============================================================
 
