@@ -98,8 +98,8 @@ The audio system also provides a foundation for future applications such as:
 The above list provides examples of how the system could be extended in the future. They have not been implemented or tested as part of this project.
 
 ## Documentation
-
-An illustrated Installation and User Guide has been developed and is undergoing final publication checks.
+ 
+An illustrated Installation and User Guide is available to help readers install, configure, test and maintain the audio system. **[Download the Illustrated Installation and User Guide — P04 (PDF)](documentation/Home_Assistant_AUX2_User_Manual_P04.pdf)**
 
 The guide provides:
 
@@ -129,7 +129,7 @@ The published PDF will be available in the `documentation` directory.
 | Manual recording selection | Verified |
 | Office Speaker package R06 | Complete |
 | Standalone dashboard R02 | Complete |
-| Illustrated User Manual P04 | Publication pending |
+| Illustrated User Manual P04 | Complete |
 | Extended operational acceptance | Outstanding |
 | Final privacy and audio licensing review | Pending |
 
