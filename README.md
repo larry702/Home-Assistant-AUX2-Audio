@@ -82,7 +82,7 @@ The complete dashboard configuration is available in [office_speaker_card.yaml](
 |---|---|---|
 | [office_speaker.yaml](packages/office_speaker.yaml) | Complete Home Assistant speaker package | R06 |
 | [office_speaker_card.yaml](dashboard/office_speaker_card.yaml) | Standalone native dashboard configuration | R02 |
-| [Audio preparation guide](audio/README.md) | Audio file preparation, directory structure and source references | R01 |
+| [Audio preparation guide](audio/README.md) | Audio file preparation, directory structure and source references | R02 |
 
 The audio recordings are not distributed with this repository. Readers can prepare their own recordings using the supplied guidance.
 
