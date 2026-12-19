@@ -1,23 +1,27 @@
 # ============================================================
 # 🔊 PACKAGE: Office Speaker
-# REVISION: R04 — 18 December 2026
+# REVISION: R06 — 19 December 2026
 # Filename: /config/packages/office_speaker.yaml
 # ============================================================
 # 🧭 PURPOSE
 #   Traditional hourly and half-hourly clock chimes and manual
-#   audio testing through Office AUX-2. Future doorbell support.
+#   audio testing and priority doorbell playback through Office AUX-2.
 # 🔗 REQUIRED ENTITIES / INFRASTRUCTURE
+#   binary_sensor.doorbell_front_visitor; existing notification package;
 #   media_player.office_aux_2; Music Assistant; Sendspin AUX-2;
 #   powered Creative Pebble V3 speakers and 3.5 mm audio cable.
 # 🎛️ PROVIDED HELPERS
 #   input_boolean.office_speaker_enabled
 #   input_boolean.office_speaker_clock_enabled
+#   input_boolean.office_speaker_doorbell_enabled
 #   input_datetime.office_speaker_start
 #   input_datetime.office_speaker_stop
 #   input_number.office_speaker_volume
+#   input_select.office_speaker_test_recording
 # 🤖 PROVIDED AUTOMATIONS / SCRIPT
 #   automation.office_speaker_clock_schedule
 #   automation.office_speaker_stop_playback
+#   automation.office_speaker_doorbell
 #   script.office_speaker_test
 #   Verify automation entity IDs after installation.
 # 🕒 OPERATING POLICY
@@ -28,15 +32,19 @@
 #   Shared operating window is inclusive to the minute; overnight
 #   windows supported. Audio started within the window may finish.
 #   Hourly: 1–12 strikes. Half-hourly: one strike.
-#   Manual test bypasses schedule and clock enable, not master OFF.
+#   Manual test bypasses schedule and individual enables, not master OFF.
+#   Manual test cannot interrupt an active doorbell automation.
 #   Playback may interrupt existing audio; no automatic resume.
 #   Unavailable player: skip playback; no retries.
 # 🔊 SHARED VOLUME
-#   Clock and manual test use one percentage helper; future doorbell
-#   will use the same helper. Volume is applied before playback.
+#   Clock, doorbell and manual test share one percentage helper.
+#   Volume is applied before playback.
 # 📁 REQUIRED MEDIA
 #   /media/clock_chimes/clock_01.wav through clock_12.wav
-#   /media/clock_chimes/original/clock_03_preview.wav
+#   /media/doorbell/doorbell.wav
+#   /media/doorbell/doorbell_test.wav
+#   /media/doorbell/doorbell_test_short.wav
+#   Doorbell source: gregswinford, Freesound ID 70102.
 #   Source: Jay_You, Antique Clock 1x Gong, Freesound ID 384089.
 #   Verify source licensing before public redistribution.
 # 📦 INSTALLATION
@@ -49,24 +57,58 @@
 #   Set start 10:00, stop 20:00, volume 30%, clock enabled ON,
 #   master enabled ON last. Helpers restore settings after restart.
 #   Expected: 21 daily events, final eight strikes at 20:00.
-# 🧪 VALIDATION STATUS — 18 Dec 2026
+# 🧪 VALIDATION STATUS — 19 Dec 2026
 #   Verified: registration, manual audio, master OFF blocking,
 #   immediate stop, no resume, scheduled half-hour playback.
-#   Pending: hourly strike count, operating boundaries, persistence.
+#   Verified: hourly playback at 17:00 (five audible strikes).
+#   R04.2: migration, helper persistence, immediate regression and
+#   10:00 ten-strike opening boundary passed on 19 Dec 2026.
+#   R05 simulated doorbell playback, independent controls, master stop,
+#   priority, outside-hours suppression and repeated requests passed.
+#   Physical doorbell press and doorbell no-resume confirmation pending.
+#   R06 recording selection requires installation and regression testing.
+#   Remaining clock boundary tests pending.
 #   Inspect automation traces and Music Assistant status on failure.
 # 🔄 ROLLBACK
 #   Switch master OFF, remove package and any associated dashboard
 #   controls, validate configuration and restart HA.
-# 🚪 FUTURE DEVELOPMENT
-#   Doorbell deferred to R05; shared volume and operating hours.
-#   Preserve existing doorbell notification automation.
+# 🚪 DOORBELL POLICY
+#   Doorbell preempts clock/test; neither resumes. Clock/test skip
+#   while doorbell automation is running. Existing notifications unchanged.
+#   Enable doorbell independently after installation.
 # 📝 REVISION HISTORY
 #   R01 — 18 Dec 2026: Initial clock scheduling and controls.
 #   R02 — 18 Dec 2026: Master enable, shared hours, immediate stop.
 #   R03 — 18 Dec 2026: Manual test and cancellation on master OFF.
 #   R04 — 18 Dec 2026: Room-first IDs and shared speaker volume.
+#   R04.1 — 18 Dec 2026: Documentation only; no functional changes.
+#   R04.2 — 18 Dec 2026: Descriptive automation IDs; alias first.
+#   R05 — 19 Dec 2026: Independent priority doorbell playback.
+#   R06 — 19 Dec 2026: Selectable manual test recordings; automations unchanged.
 # ============================================================
 
+# 📖 CODE NAVIGATION — companion to the illustrated User Manual
+#   01 Master speaker control and independent clock enable
+#   02 Shared operating window
+#   03 Shared speaker volume
+#   04 Clock scheduling
+#   05 Playback conditions
+#   06 Audio selection and playback
+#   07 Immediate silence
+#   08 Manual speaker test
+#   09 Doorbell priority and playback
+#   Section numbers are stable code references, not PDF page numbers.
+
+# ============================================================
+# 01 — MASTER SPEAKER CONTROL
+# ============================================================
+# The master helper permits or blocks every package audio function.
+# Clock enable is independent: disabling chimes does not disable
+# manual testing or the doorbell function.
+# No initial values are specified so saved settings can be restored.
+# On a fresh installation, configure helpers before enabling audio.
+# ============================================================
+ 
 input_boolean:
   office_speaker_enabled:
     name: Office Speaker Enabled
@@ -74,7 +116,18 @@ input_boolean:
   office_speaker_clock_enabled:
     name: Office Speaker Clock Enabled
     icon: mdi:clock-check-outline
+  office_speaker_doorbell_enabled:
+    name: Office Speaker Doorbell Enabled
+    icon: mdi:doorbell
 
+# ============================================================
+# 02 — SHARED OPERATING WINDOW
+# ============================================================
+# Time-only helpers use Home Assistant local time. Set these from
+# the dashboard; no automation edits are needed to change hours.
+# The comparison in section 05 includes both boundary minutes.
+# ============================================================
+ 
 input_datetime:
   office_speaker_start:
     name: Office Speaker Start
@@ -87,6 +140,15 @@ input_datetime:
     has_time: true
     icon: mdi:clock-end
 
+# ============================================================
+# 03 — SHARED SPEAKER VOLUME
+# ============================================================
+# The dashboard uses a familiar 0–100 percent scale in 5% steps.
+# Playback actions convert this to the media player's 0–1 scale.
+# For example, 30% becomes 0.30. Zero is intentionally silent.
+# This helper sets the volume at the next playback, not instantly.
+# ========================================================== 
+ 
 input_number:
   office_speaker_volume:
     name: Office Speaker Volume
@@ -97,21 +159,66 @@ input_number:
     mode: slider
     icon: mdi:volume-high
 
+# 08A — Manual test recording choices (see section 08 for file mapping).
+# Keep option labels and the mapping in section 08 synchronized.
+# No initial value: restore the previous selection, or use the first option.
+input_select:
+  office_speaker_test_recording:
+    name: Office Speaker Test Recording
+    icon: mdi:music-box-outline
+    options:
+      - "Clock - 01 strike"
+      - "Clock - 02 strikes"
+      - "Clock - 03 strikes"
+      - "Clock - 04 strikes"
+      - "Clock - 05 strikes"
+      - "Clock - 06 strikes"
+      - "Clock - 07 strikes"
+      - "Clock - 08 strikes"
+      - "Clock - 09 strikes"
+      - "Clock - 10 strikes"
+      - "Clock - 11 strikes"
+      - "Clock - 12 strikes"
+      - "Doorbell - Single"
+      - "Doorbell - Double (2.0s pause)"
+      - "Doorbell - Double (0.5s pause)"
+
 automation:
-  # 🕰️ Scheduled clock playback.
-  - id: "a8f3c2e1-7d94-4b65-9e20-6c1f8a3d52b7"
-    alias: Office Speaker Clock Schedule
+  # ==========================================================
+  # 04 — CLOCK SCHEDULING
+  # ==========================================================
+  # One time-pattern trigger covers minute 00 and 30 each hour.
+  # No startup trigger or catch-up queue: missed chimes stay missed.
+  # Keep the descriptive ID stable after migration.
+  # Single mode prevents overlapping executions of this automation;
+  # it does not wait for the entire audio recording to finish.
+  # ==========================================================
+   
+  - alias: Office Speaker Clock Schedule
+    id: office_speaker_clock_schedule
     description: Play hourly and half-hourly chimes within shared operating hours.
     mode: single
     triggers:
       - trigger: time_pattern
         minutes: "/30"
         seconds: "0"
+    # Use the scheduled local time, rather than the time at which
+    # playback eventually starts. The fallback supports manual runs.
     variables:
       chime_time: >
         {{ as_local(trigger.now)
            if trigger is defined and trigger.now is defined
            else now() }}
+     
+    # --------------------------------------------------------
+    # 05 — PLAYBACK CONDITIONS
+    # --------------------------------------------------------
+    # All conditions must pass. Master OFF takes precedence over
+    # clock enable and operating hours. Unknown/unavailable player
+    # or volume states prevent a playback attempt; this is not a
+    # guarantee that the physical speaker can produce sound.
+    # ==========================================================
+     
     conditions:
       - condition: state
         entity_id: input_boolean.office_speaker_enabled
@@ -123,7 +230,15 @@ automation:
         value_template: >
           {{ has_value('media_player.office_aux_2')
              and has_value('input_number.office_speaker_volume') }}
-      # 🕒 Inclusive operating window, including overnight schedules.
+     
+      # ==========================================================
+      # Compare HH:MM strings (zero-padded, 24-hour format).
+      # Normal window 10:00–20:00: 20:00 passes, 20:30 fails.
+      # Overnight window 22:00–06:00: either side of midnight passes.
+      # Equal start/stop times permit only that matching minute.
+      # Missing time helpers fail closed. Seconds are ignored.
+      # ========================================================== 
+       
       - condition: template
         value_template: >
           {% set current = as_datetime(chime_time).strftime('%H:%M') %}
@@ -138,24 +253,43 @@ automation:
             {{ current >= start[:5] or current <= stop[:5] }}
           {% endif %}
     actions:
-      # 🕰️ Convert scheduled hour to strike count.
+      # This value_template says the doorbell owns the speaker while its automation is running.
+      - condition: template
+        value_template: "{{ state_attr('automation.office_speaker_doorbell', 'current') == 0 }}"
+        
+      # ------------------------------------------------------
+      # 06 — AUDIO SELECTION AND PLAYBACK
+      # ------------------------------------------------------
+      # Half-hour always means one strike. For a full hour, modulo
+      # 12 converts 24-hour time to traditional clock strikes.
+      # Examples: 10:00 = 10, 12:00 = 12, 13:00 = 1,
+      #           17:00 = 5, 17:30 = 1, 20:00 = 8.
+      # One prepared WAV per event avoids repeated commands and
+      # artificial inter-strike delays in the automation.
       - variables:
           strike_count: >
             {% set scheduled = as_datetime(chime_time) %}
             {{ 1 if scheduled.minute == 30 else (scheduled.hour % 12 or 12) }}
+      # Apply the shared volume before starting the recording.
       - action: media_player.volume_set
         target:
           entity_id: media_player.office_aux_2
         data:
           volume_level: >
             {{ states('input_number.office_speaker_volume') | float(0) / 100 }}
-      # 🔇 Recheck enable controls before issuing playback.
+      # Recheck enable controls after volume setup to reduce the
+      # chance of playback starting just after a user switches OFF.
       - condition: state
         entity_id: input_boolean.office_speaker_enabled
         state: "on"
       - condition: state
         entity_id: input_boolean.office_speaker_clock_enabled
         state: "on"
+      - condition: template
+        value_template: "{{ state_attr('automation.office_speaker_doorbell', 'current') == 0 }}"
+      # %02d pads the strike count: 5 becomes clock_05.wav.
+      # The local media-source URI refers to files under /media.
+      # Playback may replace existing audio; no automatic resume.
       - action: media_player.play_media
         target:
           entity_id: media_player.office_aux_2
@@ -165,10 +299,19 @@ automation:
                | format(strike_count | int) }}
           media_content_type: audio/wav
 
-  # 🔇 Master OFF: cancel pending actions and stop playback.
-  - id: "d4b7e9c2-1a83-4f56-b920-8e3c6d1a75f4"
-    alias: Office Speaker Stop Playback
-    description: Cancel pending clock and test actions and stop current audio.
+  # ==========================================================
+  # 07 — IMMEDIATE SILENCE
+  # ==========================================================
+  # OFF is a stop request, not just a block on the next chime.
+  # Cancel pending test and clock actions before stopping the player.
+  # This reduces the chance of a late playback command after OFF.
+  # The player must be reachable and support media_stop. The package
+  # does not disconnect power or lock out direct Music Assistant use.
+  # ==========================================================
+
+  - alias: Office Speaker Stop Playback
+    id: office_speaker_stop_playback
+    description: Cancel pending clock, doorbell and test actions and stop current audio.
     mode: restart
     triggers:
       - trigger: state
@@ -176,6 +319,71 @@ automation:
         from: "on"
         to: "off"
     actions:
+      # Cancel any test script still issuing playback actions.
+      - action: script.turn_off
+        target:
+          entity_id: script.office_speaker_test
+      # Temporarily disable scheduling and cancel its running actions.
+      - action: automation.turn_off
+        target:
+          entity_id:
+            - automation.office_speaker_clock_schedule
+            - automation.office_speaker_doorbell
+        data:
+          stop_actions: true
+      # Restore scheduling; the master OFF condition blocks chimes.
+      - action: automation.turn_on
+        target:
+          entity_id:
+            - automation.office_speaker_clock_schedule
+            - automation.office_speaker_doorbell
+      - condition: template
+        value_template: "{{ has_value('media_player.office_aux_2') }}"
+      # Stop, rather than pause, so ON does not resume the recording.
+      - action: media_player.media_stop
+        target:
+          entity_id: media_player.office_aux_2
+
+  # ==========================================================
+  # 09 — DOORBELL PRIORITY AND PLAYBACK
+  # ==========================================================
+  # A real off-to-on visitor event avoids ringing on sensor recovery.
+  # Keep this automation active until playback finishes (or timeout).
+  # Repeated presses during active playback are ignored, not queued.
+  # ==========================================================
+   
+  - alias: Office Speaker Doorbell
+    id: office_speaker_doorbell
+    description: Play the doorbell with priority over clock and test audio.
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.doorbell_front_visitor
+        from: "off"
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.office_speaker_enabled
+        state: "on"
+      - condition: state
+        entity_id: input_boolean.office_speaker_doorbell_enabled
+        state: "on"
+      - condition: template
+        value_template: >
+          {{ has_value('media_player.office_aux_2')
+             and has_value('input_number.office_speaker_volume') }}
+      - condition: template
+        value_template: >
+          {% set current = now().strftime('%H:%M') %} {% set start = states('input_datetime.office_speaker_start') %} {% set stop = states('input_datetime.office_speaker_stop') %} {% if not has_value('input_datetime.office_speaker_start')
+                or not has_value('input_datetime.office_speaker_stop') %}
+            false
+          {% elif start[:5] <= stop[:5] %}
+            {{ start[:5] <= current <= stop[:5] }}
+          {% else %}
+            {{ current >= start[:5] or current <= stop[:5] }}
+          {% endif %}
+    actions:
+      # Cancel pending lower-priority commands before replacing audio.
       - action: script.turn_off
         target:
           entity_id: script.office_speaker_test
@@ -187,27 +395,6 @@ automation:
       - action: automation.turn_on
         target:
           entity_id: automation.office_speaker_clock_schedule
-      - condition: template
-        value_template: "{{ has_value('media_player.office_aux_2') }}"
-      - action: media_player.media_stop
-        target:
-          entity_id: media_player.office_aux_2
-
-script:
-  # 🧪 Manual test: known working three-strike recording.
-  office_speaker_test:
-    alias: Office Speaker Test
-    description: Test Office AUX-2 playback at the shared speaker volume.
-    icon: mdi:speaker-play
-    mode: single
-    sequence:
-      - condition: state
-        entity_id: input_boolean.office_speaker_enabled
-        state: "on"
-      - condition: template
-        value_template: >
-          {{ has_value('media_player.office_aux_2')
-             and has_value('input_number.office_speaker_volume') }}
       - action: media_player.volume_set
         target:
           entity_id: media_player.office_aux_2
@@ -217,14 +404,102 @@ script:
       - condition: state
         entity_id: input_boolean.office_speaker_enabled
         state: "on"
+      - condition: state
+        entity_id: input_boolean.office_speaker_doorbell_enabled
+        state: "on"
       - action: media_player.play_media
         target:
           entity_id: media_player.office_aux_2
         data:
-          media_content_id: "media-source://media_source/local/clock_chimes/original/clock_03_preview.wav"
+          media_content_id: "media-source://media_source/local/doorbell/doorbell.wav"
+          media_content_type: audio/wav
+      # Allow player state to settle, then retain priority while active.
+      # Bounded wait avoids blocking future chimes indefinitely on failure.
+      - delay: "00:00:05"
+      - wait_template: >
+          {{ states('media_player.office_aux_2') not in ['playing', 'buffering'] }}
+        timeout: "00:01:00"
+        continue_on_timeout: true
+
+script:
+  # ==========================================================
+  # 08 — MANUAL SPEAKER TEST
+  # ==========================================================
+  # Select a recording, then press Run. Selection alone never plays audio.
+  # Bypass individual enables and operating hours, but not master OFF
+  # or active doorbell priority. Use the shared speaker volume.
+  # To add recordings, update both the helper options (08A) and mapping.
+  # Unknown selections stop the script before any volume/playback action.
+  # A successful service call alone does not prove audible output.
+  # ==========================================================
+
+  office_speaker_test:
+    alias: Office Speaker Test
+    description: Play the selected test recording at the shared speaker volume.
+    icon: mdi:speaker-play
+    mode: single
+    sequence:
+      - condition: template
+        value_template: "{{ state_attr('automation.office_speaker_doorbell', 'current') == 0 }}"
+      - condition: state
+        entity_id: input_boolean.office_speaker_enabled
+        state: "on"
+      - condition: template
+        value_template: >
+          {{ has_value('media_player.office_aux_2')
+             and has_value('input_number.office_speaker_volume') }}
+      - variables:
+          recording_path: >-
+            {% set recordings = {
+              'Clock - 01 strike': 'clock_chimes/clock_01.wav',
+              'Clock - 02 strikes': 'clock_chimes/clock_02.wav',
+              'Clock - 03 strikes': 'clock_chimes/clock_03.wav',
+              'Clock - 04 strikes': 'clock_chimes/clock_04.wav',
+              'Clock - 05 strikes': 'clock_chimes/clock_05.wav',
+              'Clock - 06 strikes': 'clock_chimes/clock_06.wav',
+              'Clock - 07 strikes': 'clock_chimes/clock_07.wav',
+              'Clock - 08 strikes': 'clock_chimes/clock_08.wav',
+              'Clock - 09 strikes': 'clock_chimes/clock_09.wav',
+              'Clock - 10 strikes': 'clock_chimes/clock_10.wav',
+              'Clock - 11 strikes': 'clock_chimes/clock_11.wav',
+              'Clock - 12 strikes': 'clock_chimes/clock_12.wav',
+              'Doorbell - Single': 'doorbell/doorbell.wav',
+              'Doorbell - Double (2.0s pause)': 'doorbell/doorbell_test.wav',
+              'Doorbell - Double (0.5s pause)': 'doorbell/doorbell_test_short.wav'
+            } %}
+            {{ recordings.get(states('input_select.office_speaker_test_recording'), '') }}
+      - condition: template
+        value_template: "{{ recording_path != '' }}"
+      - action: media_player.volume_set
+        target:
+          entity_id: media_player.office_aux_2
+        data:
+          volume_level: >
+            {{ states('input_number.office_speaker_volume') | float(0) / 100 }}
+      - condition: state
+        entity_id: input_boolean.office_speaker_enabled
+        state: "on"
+      - condition: template
+        value_template: "{{ state_attr('automation.office_speaker_doorbell', 'current') == 0 }}"
+      - action: media_player.play_media
+        target:
+          entity_id: media_player.office_aux_2
+        data:
+          media_content_id: "{{ 'media-source://media_source/local/' ~ recording_path }}"
           media_content_type: audio/wav
 
 # ============================================================
+# TROUBLESHOOTING — QUICK REFERENCE
+#   No scheduled chime: inspect the clock automation trace (04–06).
+#   Check both enables, local time, operating hours and volume.
+#   Wrong strike count: check the selected URI and WAV contents (06).
+#   No manual sound: check master enable, volume and test file (08).
+#   Player reports playback but no sound: check physical speaker
+#   power, AUX cable, input selection and Music Assistant status.
+#   OFF does not stop audio: inspect the stop automation trace (07)
+#   and confirm the target entity IDs and player stop support.
+#   After restart: verify helper values and automation availability.
+#   Do not assume a successful action proves physical playback.
+# ============================================================
 # END OF PACKAGE
 # ============================================================
-
