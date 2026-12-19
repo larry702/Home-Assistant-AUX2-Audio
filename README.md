@@ -10,6 +10,18 @@ The objective is to establish a simple, reliable audio playback system that can 
 
 The installation uses existing network infrastructure and readily available audio equipment.
 
+## Office Speaker Controls
+
+The dashboard provides a single location for managing clock chimes, doorbell playback, operating hours, speaker volume and manual audio testing.
+
+The example uses native Home Assistant dashboard components and requires no additional custom frontend cards.
+
+<img src="images/office_speaker_dashboard.png" alt="Office Speaker dashboard controls" width="350">
+
+*Figure 1 — Office Speaker controls using native Home Assistant dashboard components.*
+
+The complete dashboard configuration is available in [office_speaker_card.yaml](dashboard/office_speaker_card.yaml).
+
 ## What This Project Covers
 
 - Installing and configuring the Home Assistant Connect AUX-2.
