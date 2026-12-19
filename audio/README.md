@@ -75,17 +75,36 @@ Provided the filenames and corresponding strike counts remain consistent, the sc
 
 Audio files can be managed using the Home Assistant media browser or an appropriately configured Samba share.
 
-## Original Audio Source
+## Audio Sources and Licensing
 
-The initial clock sound was based on:
+The reference installation uses recordings obtained from Freesound.
 
-- **Recording:** Antique Clock 1x Gong
-- **Creator:** Jay_You
-- **Source:** [Freesound — Recording 384089](https://freesound.org/s/384089/)
+### Clock recording
 
-Audio recordings are not currently distributed with this repository.
+- Title: antique clock 1x gong
+- Creator: Jay_You
+- Source: https://freesound.org/people/Jay_You/sounds/384089/
+- Licence: [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)
+- Modifications: Adapted into twelve recordings containing between one and twelve clock strikes.
 
-The original recording licence and any redistribution requirements must be verified before publishing original or modified audio files. The repository's software licence does not automatically apply to third-party audio recordings.
+### Doorbell recording
+
+- Title: large_doorbell.wav
+- Creator: gregswinford
+- Source: https://freesound.org/people/gregswinford/sounds/70102/
+- Original recording: TwoToneDoorbell by acclivity.
+- Licence: [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)
+- Modifications: Renamed for production use and adapted into repeated doorbell recordings for playback testing.
+
+### Distribution
+
+The audio recordings are not included in this repository.
+
+The repository's MIT licence does not replace or override the Creative Commons licences applicable to the original audio recordings.
+
+Readers should obtain the recordings from their original sources and comply with the applicable licence requirements.
+
+Licence information verified against the Freesound source pages on 19 December 2026.
 
 ## Future Development
 
