@@ -1,0 +1,31 @@
+type: entities
+show_header_toggle: false
+state_color: true
+entities:
+  - type: section
+    label: General settings
+  - entity: input_boolean.office_speaker_enabled
+    name: Speaker enabled
+  - entity: input_datetime.office_speaker_start
+    name: Start time
+  - entity: input_datetime.office_speaker_stop
+    name: Stop time
+  - entity: input_number.office_speaker_volume
+    name: Speaker volume
+  - type: section
+    label: Clock settings
+  - entity: input_boolean.office_speaker_clock_enabled
+    name: Clock enabled
+  - type: section
+    label: Doorbell settings
+  - entity: input_boolean.office_speaker_doorbell_enabled
+    name: Doorbell enabled
+  - type: section
+    label: Testing
+  - entity: input_select.office_speaker_test_recording
+    name: Test recording
+  - entity: script.office_speaker_test
+    name: Test speaker
+    icon: mdi:speaker-play
+grid_options:
+  columns: full
