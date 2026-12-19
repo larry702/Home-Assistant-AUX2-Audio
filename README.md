@@ -12,7 +12,7 @@ The installation uses existing network infrastructure and readily available audi
 
 ## System Architecture
 
-The system accepts audio requests from three independent sources: scheduled clock chimes, the front doorbell and manual playback testing.
+The system accepts audio requests from three independent sources. They are scheduled clock chimes, the front doorbell and manual playback testing.
 
 The Office Speaker package manages shared operating controls, volume and playback priority. Doorbell audio takes priority over clock chimes and manual test playback, while the existing doorbell notification automation remains unchanged.
 
@@ -95,7 +95,7 @@ The audio system also provides a foundation for future applications such as:
 - Additional room-based audio players.
 - Other event-driven sound effects.
 
-These are potential extensions rather than commissioned features of the current project.
+The above list provides examples of how the system could be extended in the future. They have not been implemented or tested as part of this project.
 
 ## Documentation
 
@@ -109,8 +109,6 @@ The guide provides:
 - Expected results and verification procedures.
 - Dashboard configuration and operation.
 - Troubleshooting and maintenance guidance.
-
-It is intended for a technically capable high school student or beginner who is comfortable following technical instructions but may have little or no previous experience with Music Assistant or Sendspin.
 
 The published PDF will be available in the `documentation` directory.
 
